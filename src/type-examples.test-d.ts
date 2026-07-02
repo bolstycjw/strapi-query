@@ -7,6 +7,7 @@ interface Article {
   documentId: string;
   title: string;
   slug: string;
+  metadata: unknown;
   cta: ComponentContentCta | null;
 }
 
@@ -88,6 +89,41 @@ const publicationFilterQuery = {
 } satisfies ArticleQuery;
 
 publicationFilterQuery.publicationFilter satisfies 'has-published-version';
+
+const filtersQuery = {
+  filters: {
+    slug: { $eqi: 'best-reits', $nei: 'draft-slug' },
+    cta: {
+      label: { $startsWithi: 'Read' },
+      buttons: {
+        url: { $contains: '/learn' }
+      }
+    },
+    $or: [
+      { title: { $containsi: 'reit' } },
+      { themes: { uid: { $in: ['reits', 'etfs'] } } }
+    ],
+    $not: {
+      slug: { $endsWithi: '-archive' }
+    },
+    metadata: {
+      nested: 'value'
+    }
+  }
+} satisfies ArticleQuery;
+
+filtersQuery.filters.slug.$eqi satisfies string;
+filtersQuery.filters.cta.label.$startsWithi satisfies string;
+filtersQuery.filters.$or[1]?.themes?.uid?.$in?.[0] satisfies string | undefined;
+
+const invalidFilterQuery = {
+  filters: {
+    id: {
+      // @ts-expect-error string-only operators are not available on number fields.
+      $containsi: '1'
+    }
+  }
+} satisfies ArticleQuery;
 
 const componentPopulate = {
   cta: {

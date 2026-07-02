@@ -180,29 +180,51 @@ type FieldOperators<Value> = {
   $eq?: Value;
   $eqi?: Value extends string ? string : never;
   $ne?: Value;
+  $nei?: Value extends string ? string : never;
   $lt?: Value;
   $lte?: Value;
   $gt?: Value;
   $gte?: Value;
-  $in?: Value[];
-  $notIn?: Value[];
+  $in?: readonly Value[];
+  $notIn?: readonly Value[];
   $contains?: Value extends string ? string : never;
   $notContains?: Value extends string ? string : never;
   $containsi?: Value extends string ? string : never;
   $notContainsi?: Value extends string ? string : never;
   $startsWith?: Value extends string ? string : never;
+  $startsWithi?: Value extends string ? string : never;
   $endsWith?: Value extends string ? string : never;
+  $endsWithi?: Value extends string ? string : never;
   $null?: boolean;
   $notNull?: boolean;
-  $between?: [Value, Value];
+  $between?: readonly [Value, Value];
+  $not?: Value | FieldOperators<Value>;
 };
 
-type FilterValue<Value> =
-  Value extends Primitive
-    ? Value | Value[] | FieldOperators<NonNullable<Value>>
-    : Value extends Array<infer Item>
-      ? Item | Item[] | FieldOperators<Item>
-      : Value | FieldOperators<Value>;
+type FilterFieldValue<Value> =
+  NonNullable<Value> extends readonly (infer Item)[]
+    ? NonNullable<Item>
+    : NonNullable<Value>;
+
+type KnownFilterValue<Value> =
+  | Extract<Value, null>
+  | (FilterFieldValue<Value> extends Primitive
+      ? FilterFieldValue<Value> | readonly FilterFieldValue<Value>[] | FieldOperators<FilterFieldValue<Value>>
+      : FilterFieldValue<Value> extends object
+        ? NestedFieldFilters<FilterFieldValue<Value>> | FieldOperators<FilterFieldValue<Value>>
+        : FilterFieldValue<Value> | FieldOperators<FilterFieldValue<Value>>);
+
+type FilterValue<Value> = unknown extends Value
+  ? Value | FieldOperators<Value>
+  : KnownFilterValue<Value>;
+
+type NestedFieldFilters<Value extends object> = {
+  [Field in StringKeyOf<Value>]?: FilterValue<Value[Field]>;
+} & {
+  $and?: NestedFieldFilters<Value>[];
+  $or?: NestedFieldFilters<Value>[];
+  $not?: NestedFieldFilters<Value>;
+};
 
 type FieldFilters<Schema extends SchemaDefinition, Key extends keyof Schema> = {
   [Field in StringKeyOf<Entity<Schema, Key>>]?: FilterValue<Entity<Schema, Key>[Field]>;
@@ -215,14 +237,14 @@ type RelationFilters<Schema extends SchemaDefinition, Key extends keyof Schema> 
   >;
 };
 
-export type Filters<Schema extends SchemaDefinition, Key extends keyof Schema> = (
-  | (FieldFilters<Schema, Key> & RelationFilters<Schema, Key>)
-  | {
-      $and?: Filters<Schema, Key>[];
-      $or?: Filters<Schema, Key>[];
-      $not?: Filters<Schema, Key>;
-    }
-) & {};
+export type Filters<Schema extends SchemaDefinition, Key extends keyof Schema> = FieldFilters<
+  Schema,
+  Key
+> & RelationFilters<Schema, Key> & {
+  $and?: Filters<Schema, Key>[];
+  $or?: Filters<Schema, Key>[];
+  $not?: Filters<Schema, Key>;
+};
 
 type PopulateRelationValue<Schema extends SchemaDefinition, Relation extends RelationDefinition> =
   | true
