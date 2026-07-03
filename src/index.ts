@@ -28,6 +28,8 @@ export type {
   SchemaDefinition,
   SingleResource,
   Sort,
+  SortObject,
+  SortOrder,
   StrapiClient,
   StrapiCollectionResponse,
   StrapiMeta,

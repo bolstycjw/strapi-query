@@ -42,7 +42,7 @@ type ComponentKey<T> = {
     [Key in StringKeyOf<T>]: ComponentPopulateTarget<T[Key]> extends never ? never : Key;
 }[StringKeyOf<T>];
 type ComponentPopulateValue<Target> = true | {
-    fields?: readonly StringKeyOf<Target>[];
+    fields?: FieldParam<Target>;
     populate?: ComponentPopulate<Target>;
 };
 type ComponentPopulate<Target> = {
@@ -56,8 +56,16 @@ type PopulatedComponentFields<EntityShape, PopulateShape> = {
 };
 type PopulatedComponentValue<Value, PopulateValue> = Defined<Value> extends readonly (infer Item)[] ? PopulatedComponentObject<NonNullable<Item>, PopulateValue>[] : null extends Defined<Value> ? PopulatedComponentObject<NonNullable<Defined<Value>>, PopulateValue> | null : PopulatedComponentObject<Defined<Value>, PopulateValue>;
 type PopulatedComponentObject<Value, PopulateValue> = Value extends Primitive ? Value : Value extends object ? Value & ([NestedPopulate<PopulateValue>] extends [object] ? PopulatedComponentFields<Value, NestedPopulate<PopulateValue>> : {}) : Value;
-export type FieldSelection<Schema extends SchemaDefinition, Key extends keyof Schema> = readonly StringKeyOf<Entity<Schema, Key>>[];
-export type Sort<Schema extends SchemaDefinition, Key extends keyof Schema> = StringKeyOf<Entity<Schema, Key>> | `${StringKeyOf<Entity<Schema, Key>>}:asc` | `${StringKeyOf<Entity<Schema, Key>>}:desc`;
+type FieldParam<Target> = '*' | StringKeyOf<Target> | `${string},${string}` | readonly Exclude<StringKeyOf<Target> | `${string},${string}`, '*'>[];
+export type FieldSelection<Schema extends SchemaDefinition, Key extends keyof Schema> = FieldParam<Entity<Schema, Key>>;
+export type SortOrder = 'asc' | 'desc';
+export type SortObject<Schema extends SchemaDefinition, Key extends keyof Schema> = {
+    [Field in StringKeyOf<Entity<Schema, Key>>]?: SortOrder;
+} & {
+    [RelationKey in StringKeyOf<Relations<Schema, Key>>]?: SortObject<Schema, TargetKey<Schema, Relations<Schema, Key>[RelationKey]>>;
+};
+export type Sort<Schema extends SchemaDefinition, Key extends keyof Schema> = StringKeyOf<Entity<Schema, Key>> | `${StringKeyOf<Entity<Schema, Key>>}:${SortOrder}` | `${string},${string}` | SortObject<Schema, Key>;
+type SortParam<Schema extends SchemaDefinition, Key extends keyof Schema> = Sort<Schema, Key> | readonly Sort<Schema, Key>[];
 type Primitive = string | number | boolean | null | Date;
 type FieldOperators<Value> = {
     $eq?: Value;
@@ -107,12 +115,21 @@ export type Filters<Schema extends SchemaDefinition, Key extends keyof Schema> =
 type PopulateRelationValue<Schema extends SchemaDefinition, Relation extends RelationDefinition> = true | {
     fields?: FieldSelection<Schema, TargetKey<Schema, Relation>>;
     filters?: Filters<Schema, TargetKey<Schema, Relation>>;
-    populate?: Populate<Schema, TargetKey<Schema, Relation>>;
-    sort?: Sort<Schema, TargetKey<Schema, Relation>>[];
+    populate?: PopulateParam<Schema, TargetKey<Schema, Relation>>;
+    sort?: SortParam<Schema, TargetKey<Schema, Relation>>;
+    count?: boolean;
+    ordering?: unknown;
+    _q?: string;
+    limit?: number;
+    start?: number;
+    page?: number;
+    pageSize?: number;
 };
 export type Populate<Schema extends SchemaDefinition, Key extends keyof Schema> = {
     [RelationKey in StringKeyOf<Relations<Schema, Key>>]?: PopulateRelationValue<Schema, Relations<Schema, Key>[RelationKey]>;
 } & ComponentPopulate<Entity<Schema, Key>>;
+type PopulateString<Schema extends SchemaDefinition, Key extends keyof Schema> = '*' | StringKeyOf<Relations<Schema, Key>> | `${string},${string}` | `${string}.${string}`;
+type PopulateParam<Schema extends SchemaDefinition, Key extends keyof Schema> = Populate<Schema, Key> | PopulateString<Schema, Key> | readonly Exclude<PopulateString<Schema, Key>, '*'>[];
 export interface Pagination {
     page?: number;
     pageSize?: number;
@@ -121,16 +138,16 @@ export interface Pagination {
     start?: number;
 }
 export type PublicationFilter = 'never-published' | 'has-published-version' | 'modified' | 'unmodified' | 'never-published-document' | 'has-published-version-document' | 'published-without-draft' | 'published-with-draft';
-export interface Query<Schema extends SchemaDefinition, Key extends keyof Schema, PopulateShape extends Populate<Schema, Key> | undefined = undefined> {
+export interface Query<Schema extends SchemaDefinition, Key extends keyof Schema, PopulateShape extends PopulateParam<Schema, Key> | undefined = undefined> {
     filters?: Filters<Schema, Key>;
     fields?: FieldSelection<Schema, Key>;
     populate?: PopulateShape;
-    sort?: Sort<Schema, Key>[];
+    sort?: SortParam<Schema, Key>;
     pagination?: Pagination;
     status?: 'draft' | 'published';
-    publicationState?: 'live' | 'preview';
     publicationFilter?: PublicationFilter;
     locale?: string | string[];
+    _q?: string;
 }
 export interface StrapiMeta {
     pagination?: {
@@ -157,11 +174,11 @@ export interface CreateStrapiClientOptions<Schema extends SchemaDefinition> {
     schema: Schema;
 }
 export interface StrapiCollectionClient<Schema extends SchemaDefinition, Key extends CollectionKey<Schema>> {
-    findMany<const PopulateShape extends Populate<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<StrapiCollectionResponse<Populated<Schema, Key, NonNullable<PopulateShape>>>>;
-    findFirst<const PopulateShape extends Populate<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<Populated<Schema, Key, NonNullable<PopulateShape>> | null>;
+    findMany<const PopulateShape extends PopulateParam<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<StrapiCollectionResponse<Populated<Schema, Key, NonNullable<PopulateShape>>>>;
+    findFirst<const PopulateShape extends PopulateParam<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<Populated<Schema, Key, NonNullable<PopulateShape>> | null>;
 }
 export interface StrapiSingleClient<Schema extends SchemaDefinition, Key extends SingleKey<Schema>> {
-    find<const PopulateShape extends Populate<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<StrapiSingleResponse<Populated<Schema, Key, NonNullable<PopulateShape>>>>;
+    find<const PopulateShape extends PopulateParam<Schema, Key> | undefined = undefined>(query?: Query<Schema, Key, PopulateShape>): Promise<StrapiSingleResponse<Populated<Schema, Key, NonNullable<PopulateShape>>>>;
 }
 export interface StrapiClient<Schema extends SchemaDefinition> {
     collection<Key extends CollectionKey<Schema>>(key: Key): StrapiCollectionClient<Schema, Key>;

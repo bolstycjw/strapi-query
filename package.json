@@ -1,6 +1,6 @@
 {
   "name": "strapi-query",
-  "version": "0.5.4",
+  "version": "0.5.6",
   "description": "Schema-first typed query client for Strapi REST APIs.",
   "type": "module",
   "license": "MIT",

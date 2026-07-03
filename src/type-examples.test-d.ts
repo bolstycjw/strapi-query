@@ -90,6 +90,27 @@ const publicationFilterQuery = {
 
 publicationFilterQuery.publicationFilter satisfies 'has-published-version';
 
+const restShapeQuery = {
+  _q: 'reit',
+  fields: 'title,slug',
+  populate: ['cover', 'themes'],
+  sort: { title: 'asc' },
+  pagination: { start: 0, limit: 10 }
+} satisfies ArticleQuery;
+
+restShapeQuery._q satisfies string;
+restShapeQuery.fields satisfies 'title,slug';
+restShapeQuery.populate[0] satisfies 'cover';
+restShapeQuery.sort.title satisfies 'asc';
+
+const wildcardRestShapeQuery = {
+  fields: '*',
+  populate: '*',
+  sort: 'title:desc'
+} satisfies ArticleQuery;
+
+wildcardRestShapeQuery.populate satisfies '*';
+
 const filtersQuery = {
   filters: {
     slug: { $eqi: 'best-reits', $nei: 'draft-slug' },
@@ -148,7 +169,24 @@ strapi.collection('article').findMany({
   populate: {
     cta: {
       populate: {
-        icon: true
+        icon: {
+          count: true,
+          page: 1,
+          pageSize: 5,
+          _q: 'icon'
+        }
+      }
+    }
+  }
+});
+
+strapi.single('homePage').find({
+  publicationFilter: 'has-published-version',
+  populate: {
+    featuredArticle: {
+      sort: { title: 'asc' },
+      populate: {
+        themes: true
       }
     }
   }
