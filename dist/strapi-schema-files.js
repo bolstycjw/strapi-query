@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { basename, extname } from 'node:path';
+import { basename, extname, join } from 'node:path';
 const IGNORED_DIRECTORIES = new Set(['.git', 'dist', 'node_modules']);
 export async function readStrapiSchemaFiles(paths) {
     const files = (await Promise.all(paths.map((path) => resolveSchemaFiles(path))))
@@ -25,20 +25,14 @@ async function resolveSchemaFiles(path) {
 }
 async function collectSchemaFiles(directory) {
     const entries = await readdir(directory, { withFileTypes: true });
-    const files = [];
-    for (const entry of entries) {
-        const path = `${directory}/${entry.name}`;
+    const nested = await Promise.all(entries.map(async (entry) => {
+        const path = join(directory, entry.name);
         if (entry.isDirectory()) {
-            if (!IGNORED_DIRECTORIES.has(entry.name)) {
-                files.push(...await collectSchemaFiles(path));
-            }
-            continue;
+            return IGNORED_DIRECTORIES.has(entry.name) ? [] : collectSchemaFiles(path);
         }
-        if (entry.isFile() && isStrapiSchemaFile(path)) {
-            files.push(path);
-        }
-    }
-    return files;
+        return entry.isFile() && isStrapiSchemaFile(path) ? [path] : [];
+    }));
+    return nested.flat();
 }
 function isStrapiSchemaFile(path) {
     const segments = path.split(/[\\/]+/);

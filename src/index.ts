@@ -7,7 +7,6 @@ export {
 	one,
 	single
 } from './public-api.js';
-export { generateSchemaFromGraphQl, graphQlIntrospectionQuery } from './graphql.js';
 export { generateSchemaFromStrapiSchemas } from './strapi-schema.js';
 
 export type {
@@ -35,7 +34,6 @@ export type {
   StrapiMeta,
   StrapiSingleResponse
 } from './types.js';
-export type { GenerateSchemaFromGraphQlOptions, GenerateSchemaNullability } from './graphql.js';
 export type { GenerateSchemaFromStrapiSchemasOptions, StrapiSchemaDocument } from './strapi-schema.js';
 
 export { StrapiHttpError } from './errors.js';

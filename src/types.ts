@@ -38,17 +38,12 @@ export type AnySingleResource = SingleResource<unknown, RelationDefinitions>;
 export type AnyResource = AnyCollectionResource | AnySingleResource;
 export type SchemaDefinition = Record<string, AnyResource>;
 
-export type CollectionKey<Schema extends SchemaDefinition> = {
-  [Key in keyof Schema]: Schema[Key] extends ResourceDefinition<unknown, RelationDefinitions, 'collection'>
-    ? Key
-    : never;
+type KeyOfKind<Schema extends SchemaDefinition, Kind extends AnyResource['kind']> = {
+  [Key in keyof Schema]: Schema[Key]['kind'] extends Kind ? Key : never;
 }[keyof Schema];
 
-export type SingleKey<Schema extends SchemaDefinition> = {
-  [Key in keyof Schema]: Schema[Key] extends ResourceDefinition<unknown, RelationDefinitions, 'single'>
-    ? Key
-    : never;
-}[keyof Schema];
+export type CollectionKey<Schema extends SchemaDefinition> = KeyOfKind<Schema, 'collection'>;
+export type SingleKey<Schema extends SchemaDefinition> = KeyOfKind<Schema, 'single'>;
 
 export type Entity<
 	Schema extends SchemaDefinition,
@@ -64,13 +59,7 @@ export type Entity<
 export type Relations<
 	Schema extends SchemaDefinition,
 	Key extends keyof Schema
-> = Schema[Key] extends ResourceDefinition<
-	unknown,
-	infer ResourceRelations,
-	'collection' | 'single'
->
-	? ResourceRelations
-	: never;
+> = Schema[Key]['relations'];
 
 type StringKeyOf<T> = Extract<keyof T, string>;
 type Defined<T> = Exclude<T, undefined>;
@@ -78,11 +67,7 @@ type Defined<T> = Exclude<T, undefined>;
 type TargetKey<
 	Schema extends SchemaDefinition,
 	Relation extends RelationDefinition
-> = Relation extends OneRelation<infer Target>
-	? Extract<Target, keyof Schema>
-	: Relation extends ManyRelation<infer Target>
-		? Extract<Target, keyof Schema>
-		: never;
+> = Extract<Relation['target'], keyof Schema>;
 
 type RelationValue<
   Schema extends SchemaDefinition,
@@ -198,25 +183,27 @@ type SortParam<Schema extends SchemaDefinition, Key extends keyof Schema> =
 
 type Primitive = string | number | boolean | null | Date;
 
+type StringOperand<Value> = Value extends string ? string : never;
+
 type FieldOperators<Value> = {
   $eq?: Value;
-  $eqi?: Value extends string ? string : never;
+  $eqi?: StringOperand<Value>;
   $ne?: Value;
-  $nei?: Value extends string ? string : never;
+  $nei?: StringOperand<Value>;
   $lt?: Value;
   $lte?: Value;
   $gt?: Value;
   $gte?: Value;
   $in?: readonly Value[];
   $notIn?: readonly Value[];
-  $contains?: Value extends string ? string : never;
-  $notContains?: Value extends string ? string : never;
-  $containsi?: Value extends string ? string : never;
-  $notContainsi?: Value extends string ? string : never;
-  $startsWith?: Value extends string ? string : never;
-  $startsWithi?: Value extends string ? string : never;
-  $endsWith?: Value extends string ? string : never;
-  $endsWithi?: Value extends string ? string : never;
+  $contains?: StringOperand<Value>;
+  $notContains?: StringOperand<Value>;
+  $containsi?: StringOperand<Value>;
+  $notContainsi?: StringOperand<Value>;
+  $startsWith?: StringOperand<Value>;
+  $startsWithi?: StringOperand<Value>;
+  $endsWith?: StringOperand<Value>;
+  $endsWithi?: StringOperand<Value>;
   $null?: boolean;
   $notNull?: boolean;
   $between?: readonly [Value, Value];
@@ -242,11 +229,13 @@ type FilterValue<Value> = unknown extends Value
 
 type NestedFieldFilters<Value extends object> = {
   [Field in StringKeyOf<Value>]?: FilterValue<Value[Field]>;
-} & {
-  $and?: NestedFieldFilters<Value>[];
-  $or?: NestedFieldFilters<Value>[];
-  $not?: NestedFieldFilters<Value>;
-};
+} & LogicalOperators<NestedFieldFilters<Value>>;
+
+interface LogicalOperators<Filter> {
+  $and?: Filter[];
+  $or?: Filter[];
+  $not?: Filter;
+}
 
 type FieldFilters<Schema extends SchemaDefinition, Key extends keyof Schema> = {
   [Field in StringKeyOf<Entity<Schema, Key>>]?: FilterValue<Entity<Schema, Key>[Field]>;
@@ -262,11 +251,7 @@ type RelationFilters<Schema extends SchemaDefinition, Key extends keyof Schema> 
 export type Filters<Schema extends SchemaDefinition, Key extends keyof Schema> = FieldFilters<
   Schema,
   Key
-> & RelationFilters<Schema, Key> & {
-  $and?: Filters<Schema, Key>[];
-  $or?: Filters<Schema, Key>[];
-  $not?: Filters<Schema, Key>;
-};
+> & RelationFilters<Schema, Key> & LogicalOperators<Filters<Schema, Key>>;
 
 type PopulateRelationValue<Schema extends SchemaDefinition, Relation extends RelationDefinition> =
   | true
