@@ -100,7 +100,7 @@ const restShapeQuery = {
 
 restShapeQuery._q satisfies string;
 restShapeQuery.fields satisfies 'title,slug';
-restShapeQuery.populate[0] satisfies 'cover';
+restShapeQuery.populate[0] satisfies 'cover' | 'themes' | undefined;
 restShapeQuery.sort.title satisfies 'asc';
 
 const wildcardRestShapeQuery = {
@@ -139,8 +139,8 @@ filtersQuery.filters.$or[1]?.themes?.uid?.$in?.[0] satisfies string | undefined;
 
 const invalidFilterQuery = {
   filters: {
+    // @ts-expect-error string-only operators are not available on number fields.
     id: {
-      // @ts-expect-error string-only operators are not available on number fields.
       $containsi: '1'
     }
   }
@@ -157,7 +157,7 @@ const componentPopulate = {
   }
 } satisfies ArticlePopulate;
 
-componentPopulate.cta.populate.icon.fields[0] satisfies 'url';
+componentPopulate.cta.populate.icon.fields[0] satisfies 'url' | undefined;
 
 const strapi = createStrapiClient({
   endpoint: 'https://cms.example.com',
@@ -191,3 +191,32 @@ strapi.single('homePage').find({
     }
   }
 });
+
+// String and array forms of populate give the same populated fields as the object form.
+type ArrayPopulated = Populated<typeof schema, 'article', readonly ['cover', 'themes']>;
+type StringPopulated = Populated<typeof schema, 'article', 'cover'>;
+type CommaPopulated = Populated<typeof schema, 'article', 'cover,themes'>;
+type WildcardPopulated = Populated<typeof schema, 'article', '*'>;
+type DottedPopulated = Populated<typeof schema, 'homePage', 'featuredArticle.themes'>;
+
+declare const arrayPopulated: ArrayPopulated;
+declare const stringPopulated: StringPopulated;
+declare const commaPopulated: CommaPopulated;
+declare const wildcardPopulated: WildcardPopulated;
+declare const dottedPopulated: DottedPopulated;
+
+arrayPopulated.cover?.url satisfies string | undefined;
+arrayPopulated.themes[0]?.uid satisfies string | undefined;
+stringPopulated.cover?.url satisfies string | undefined;
+// @ts-expect-error themes is not populated.
+stringPopulated.themes;
+commaPopulated.themes[0]?.uid satisfies string | undefined;
+wildcardPopulated.cover?.url satisfies string | undefined;
+wildcardPopulated.themes[0]?.uid satisfies string | undefined;
+dottedPopulated.featuredArticle?.themes[0]?.uid satisfies string | undefined;
+
+async function populateFormsThroughClient() {
+  const response = await strapi.collection('article').findMany({ populate: ['cover', 'themes'] });
+  response.data[0]?.themes[0]?.uid satisfies string | undefined;
+}
+void populateFormsThroughClient;

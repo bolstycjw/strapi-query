@@ -32,9 +32,13 @@ export function entity<Entity>(): Entity {
 export function collection<Entity>(
 	path: string
 ): CollectionResource<Entity, {}>;
-export function collection<Entity, const Relations extends RelationDefinitions = {}>(
+export function collection<Entity>(
 	path: string,
-	options: { entity: Entity; relations?: Relations }
+	options: { entity: Entity }
+): CollectionResource<Entity, {}>;
+export function collection<Entity, const Relations extends RelationDefinitions>(
+	path: string,
+	options: { entity: Entity; relations: Relations }
 ): CollectionResource<Entity, Relations>;
 export function collection<Entity, const Relations extends RelationDefinitions = {}>(
 	path: string,
@@ -48,9 +52,10 @@ export function collection<Entity, const Relations extends RelationDefinitions =
 }
 
 export function single<Entity>(path: string): SingleResource<Entity, {}>;
-export function single<Entity, const Relations extends RelationDefinitions = {}>(
+export function single<Entity>(path: string, options: { entity: Entity }): SingleResource<Entity, {}>;
+export function single<Entity, const Relations extends RelationDefinitions>(
 	path: string,
-	options: { entity: Entity; relations?: Relations }
+	options: { entity: Entity; relations: Relations }
 ): SingleResource<Entity, Relations>;
 export function single<Entity, const Relations extends RelationDefinitions = {}>(
 	path: string,
@@ -107,9 +112,12 @@ export function createStrapiClient<const Schema extends SchemaDefinition>(
 					return requestJson(resource, query as Query<Schema, never, never>);
 				},
 				async findFirst(query?: unknown) {
+					// Ask for one record, unless the caller gives their own pagination.
+					const given = query as { pagination?: unknown } | undefined;
+					const firstQuery = { ...given, pagination: given?.pagination ?? { pageSize: 1 } };
 					const response = await requestJson<StrapiCollectionResponse<unknown>>(
 						resource,
-						query as Query<Schema, never, never>
+						firstQuery as Query<Schema, never, never>
 					);
 					return response.data[0] ?? null;
 				}

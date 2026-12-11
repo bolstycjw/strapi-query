@@ -101,12 +101,23 @@ type ComponentKey<T> = {
   [Key in StringKeyOf<T>]: ComponentPopulateTarget<T[Key]> extends never ? never : Key;
 }[StringKeyOf<T>];
 
+/** Options that Strapi accepts on a populated relation, also for media inside a component. */
+interface PopulateListOptions {
+  count?: boolean;
+  ordering?: unknown;
+  _q?: string;
+  limit?: number;
+  start?: number;
+  page?: number;
+  pageSize?: number;
+}
+
 type ComponentPopulateValue<Target> =
   | true
-  | {
+  | (PopulateListOptions & {
       fields?: FieldParam<Target>;
       populate?: ComponentPopulate<Target>;
-    };
+    });
 
 type ComponentPopulate<Target> = {
   [Key in ComponentKey<Target>]?: ComponentPopulateValue<ComponentPopulateTarget<Target[Key]>>;
@@ -116,6 +127,38 @@ export type Populated<
 	Schema extends SchemaDefinition,
 	Key extends keyof Schema,
 	PopulateShape = never
+> = PopulatedFromMap<Schema, Key, PopulateMap<Schema, Key, PopulateShape>>;
+
+/**
+ * Converts the string and array forms of populate ('*', 'author', 'author,cover',
+ * 'author.avatar', ['author', 'cover']) to the object form.
+ */
+type PopulateMap<Schema extends SchemaDefinition, Key extends keyof Schema, Shape> =
+  Shape extends '*'
+    ? { [PopulateKey in StringKeyOf<Relations<Schema, Key>> | ComponentKey<Entity<Schema, Key>>]: true }
+    : Shape extends string
+      ? PopulateFromPaths<SplitList<Shape>>
+      : Shape extends readonly (infer Item)[]
+        ? PopulateFromPaths<SplitList<Extract<Item, string>>>
+        : Shape;
+
+type SplitList<Value extends string> = Value extends `${infer Head},${infer Rest}`
+  ? Head | SplitList<Rest>
+  : Value;
+
+type PathHead<Path extends string> = Path extends `${infer Head}.${string}` ? Head : Path;
+type PathTail<Path extends string, Head extends string> = Path extends `${Head}.${infer Tail}` ? Tail : never;
+
+type PopulateFromPaths<Paths extends string> = {
+  [Head in PathHead<Paths>]: [PathTail<Paths, Head>] extends [never]
+    ? true
+    : { populate: PopulateFromPaths<PathTail<Paths, Head>> };
+};
+
+type PopulatedFromMap<
+	Schema extends SchemaDefinition,
+	Key extends keyof Schema,
+	PopulateShape
 > = Entity<Schema, Key> &
 	([PopulateShape] extends [object]
 		? {
@@ -255,19 +298,12 @@ export type Filters<Schema extends SchemaDefinition, Key extends keyof Schema> =
 
 type PopulateRelationValue<Schema extends SchemaDefinition, Relation extends RelationDefinition> =
   | true
-  | {
+  | (PopulateListOptions & {
       fields?: FieldSelection<Schema, TargetKey<Schema, Relation>>;
       filters?: Filters<Schema, TargetKey<Schema, Relation>>;
       populate?: PopulateParam<Schema, TargetKey<Schema, Relation>>;
       sort?: SortParam<Schema, TargetKey<Schema, Relation>>;
-      count?: boolean;
-      ordering?: unknown;
-      _q?: string;
-      limit?: number;
-      start?: number;
-      page?: number;
-      pageSize?: number;
-    };
+    });
 
 export type Populate<Schema extends SchemaDefinition, Key extends keyof Schema> = {
   [RelationKey in StringKeyOf<Relations<Schema, Key>>]?: PopulateRelationValue<
@@ -308,7 +344,7 @@ export type PublicationFilter =
 export interface Query<
   Schema extends SchemaDefinition,
   Key extends keyof Schema,
-  PopulateShape extends PopulateParam<Schema, Key> | undefined = undefined
+  PopulateShape extends PopulateParam<Schema, Key> | undefined = PopulateParam<Schema, Key> | undefined
 > {
   filters?: Filters<Schema, Key>;
   fields?: FieldSelection<Schema, Key>;
