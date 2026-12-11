@@ -1,0 +1,114 @@
+// Test header
+import { collection, defineSchema, entity, many, one, single } from '@acme/strapi';
+
+export interface Article {
+  id: number;
+  documentId: string;
+  title: string;
+  "kebab-key"?: string | null;
+  body?: string | null;
+  colour?: unknown | null;
+  tier: "free" | "pro";
+  emptyEnum?: string | null;
+  seo?: ComponentSharedSeo | null;
+  ctas?: ComponentSharedCta[];
+  missingComponent?: unknown | null;
+  blocks?: (ComponentSharedCta & { __component: "shared.cta" } | ComponentSharedHero & { __component: "shared.hero" })[];
+  emptyZone?: (unknown)[];
+  views?: number | null;
+  featured: boolean;
+  metadata?: unknown | null;
+  content?: unknown | null;
+  unknownType?: unknown | null;
+  createdAt?: string | null;
+  updatedAt: string;
+  publishedAt: string | null;
+}
+
+export interface Author {
+  id: number;
+  documentId: string;
+  name?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+}
+
+export interface HomePage {
+  id: number;
+  documentId: string;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+}
+
+export interface Theme {
+  id: number;
+  documentId: string;
+  name?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UploadFile {
+  id: number;
+  documentId: string;
+  name: string;
+  alternativeText: string | null;
+  caption: string | null;
+  width: number | null;
+  height: number | null;
+  formats: unknown;
+  hash: string;
+  ext: string | null;
+  mime: string;
+  size: number;
+  url: string;
+  previewUrl: string | null;
+  provider: string;
+  provider_metadata: unknown;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ComponentComponentEmptyThing {
+  id: number;
+}
+
+export interface ComponentSharedCta {
+  id: number;
+  label: string;
+}
+
+export interface ComponentSharedHero {
+  id: number;
+  heading?: string | null;
+}
+
+export interface ComponentSharedSeo {
+  id: number;
+  metaTitle?: string | null;
+  image?: UploadFile | null;
+}
+
+export const cms = defineSchema({
+  article: collection('articles', {
+    entity: entity<Article>(),
+    relations: {
+      cover: one('uploadFile'),
+      gallery: many('uploadFile'),
+      themes: many('theme'),
+      author: one('author'),
+      mentions: many('author')
+    }
+  }),
+  author: collection('authors', { entity: entity<Author>() }),
+  homePage: single('home-page', {
+    entity: entity<HomePage>(),
+    relations: {
+      featuredArticle: one('article')
+    }
+  }),
+  theme: collection('themes', { entity: entity<Theme>() }),
+  uploadFile: collection('upload/files', { entity: entity<UploadFile>() })
+});

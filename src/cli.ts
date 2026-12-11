@@ -1,12 +1,21 @@
-#!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { readStrapiSchemaFiles } from './strapi-schema-files.js';
 import { generateSchemaFromStrapiSchemas } from './strapi-schema.js';
 
-async function main() {
+export interface CliIo {
+  stdout: (text: string) => void;
+}
+
+const defaultIo: CliIo = {
+  stdout: (text) => {
+    process.stdout.write(text);
+  }
+};
+
+export async function runCli(args: readonly string[], io: CliIo = defaultIo) {
   const { values: options, positionals } = parseArgs({
-    args: process.argv.slice(2),
+    args: [...args],
     allowPositionals: true,
     options: {
       'strapi-schema': { type: 'string', multiple: true, default: [] },
@@ -23,7 +32,7 @@ async function main() {
   }
 
   if (options.help) {
-    console.log(usage());
+    io.stdout(`${usage()}\n`);
     return;
   }
 
@@ -41,7 +50,7 @@ async function main() {
     return;
   }
 
-  process.stdout.write(output);
+  io.stdout(output);
 }
 
 function usage() {
@@ -55,8 +64,3 @@ Options:
   --schema-name <name>   Exported schema constant name. Defaults to schema.
 `;
 }
-
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
