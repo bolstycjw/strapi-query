@@ -75,6 +75,8 @@ const UPLOAD_FILE_RESOURCE = {
   kind: 'collection',
   entityName: 'UploadFile'
 } as const;
+/** Attribute types that the REST API returns only when the request populates them. */
+const POPULATE_ONLY_TYPES = new Set(['component', 'dynamiczone', 'media', 'relation']);
 const MANY_RELATIONS = new Set(['oneToMany', 'manyToMany', 'manyWay', 'morphMany', 'morphToMany']);
 const CUSTOM_FIELD_TYPES: Record<string, string> = {
   'plugin::ckeditor5.CKEditor': 'string'
@@ -103,8 +105,16 @@ export function generateSchemaFromStrapiSchemas(
     resources.push({ ...UPLOAD_FILE_RESOURCE, builtin: 'uploadFile' });
   }
 
-  resources.sort((left, right) => left.key.localeCompare(right.key));
-  components.sort((left, right) => left.typeName.localeCompare(right.typeName));
+  resources.sort((left, right) => compareNames(left.key, right.key));
+  components.sort((left, right) => compareNames(left.typeName, right.typeName));
+  assertUnique(normalized, (schema) => schema.uid, 'Strapi UID');
+  assertUnique(resources, (resource) => resource.key, 'schema key');
+  assertUnique(
+    [...resources.map((resource) => ({ uid: resource.uid, name: resource.entityName })),
+      ...components.map((component) => ({ uid: component.uid, name: component.typeName }))],
+    (item) => item.name,
+    'type name'
+  );
 
   const resourceByUid = new Map(resources.map((resource) => [resource.uid, resource]));
   const componentByUid = new Map(components.map((component) => [component.uid, component]));
@@ -173,15 +183,22 @@ function inferUidFromPath(filePath: string | undefined, kind: 'contentType' | 'c
   const segments = filePath.split(/[\\/]+/).filter(Boolean);
   if (kind === 'contentType') {
     const contentTypesIndex = segments.lastIndexOf('content-types');
-    if (contentTypesIndex > 0) {
-      const apiName = segments[contentTypesIndex - 1];
-      const contentTypeName = segments[contentTypesIndex + 1];
-      if (apiName && contentTypeName) {
-        return `api::${apiName}.${contentTypeName}`;
-      }
+    const contentTypeName = segments[contentTypesIndex + 1];
+    if (contentTypesIndex < 1 || !contentTypeName) return undefined;
+
+    // src/extensions/<plugin>/content-types/<name> and src/plugins/<plugin>/server/[src/]content-types/<name>
+    const extensionsIndex = segments.lastIndexOf('extensions');
+    if (extensionsIndex >= 0 && extensionsIndex === contentTypesIndex - 2) {
+      return `plugin::${segments[contentTypesIndex - 1]}.${contentTypeName}`;
     }
 
-    return undefined;
+    const pluginsIndex = segments.lastIndexOf('plugins');
+    const pluginName = segments[pluginsIndex + 1];
+    if (pluginsIndex >= 0 && pluginsIndex + 1 < contentTypesIndex && pluginName) {
+      return `plugin::${pluginName}.${contentTypeName}`;
+    }
+
+    return `api::${segments[contentTypesIndex - 1]}.${contentTypeName}`;
   }
 
   const componentsIndex = segments.lastIndexOf('components');
@@ -296,7 +313,8 @@ function managedTimestampFields(schema: StrapiSchema | undefined) {
 }
 
 function renderAttributeField(name: string, attribute: StrapiAttribute, context: RenderContext) {
-  return renderField(name, !attribute.required, attributeTypeToTypeScript(attribute, context));
+  const optional = !attribute.required || POPULATE_ONLY_TYPES.has(attribute.type ?? '');
+  return renderField(name, optional, attributeTypeToTypeScript(attribute, context));
 }
 
 function attributeTypeToTypeScript(attribute: StrapiAttribute, context: RenderContext): string {
@@ -307,13 +325,13 @@ function attributeTypeToTypeScript(attribute: StrapiAttribute, context: RenderCo
     case 'email':
     case 'password':
     case 'uid':
+    case 'biginteger': // The REST API returns big integers as strings, so that no precision is lost.
     case 'date':
     case 'datetime':
     case 'time':
     case 'timestamp':
       return nullable(attribute, 'string');
     case 'integer':
-    case 'biginteger':
     case 'float':
     case 'decimal':
       return nullable(attribute, 'number');
@@ -421,9 +439,10 @@ interface SchemaModule {
 
 function renderSchemaModule(module: SchemaModule, options: GenerateSchemaFromStrapiSchemasOptions) {
   const importFrom = options.importFrom ?? 'strapi-query';
+  const header = (options.header ?? module.defaultHeader).split(/\r?\n/).map((line) => `// ${line}`);
   const lines: string[] = [
-    `// ${options.header ?? module.defaultHeader}`,
-    `import { collection, defineSchema, entity, many, one, single } from '${importFrom}';`,
+    ...header,
+    `import { collection, defineSchema, entity, many, one, single } from ${singleQuoted(importFrom)};`,
     ''
   ];
 
@@ -446,7 +465,7 @@ function renderSchemaModule(module: SchemaModule, options: GenerateSchemaFromStr
 }
 
 function renderResource(resource: ResourceDescriptor, relations: readonly RelationDescriptor[]) {
-  const head = `${quotePropertyIfNeeded(resource.key)}: ${resource.kind}('${resource.path}', `;
+  const head = `${quotePropertyIfNeeded(resource.key)}: ${resource.kind}(${singleQuoted(resource.path)}, `;
 
   if (relations.length === 0) {
     return [`${head}{ entity: entity<${resource.entityName}>() })`];
@@ -458,7 +477,7 @@ function renderResource(resource: ResourceDescriptor, relations: readonly Relati
     '  relations: {',
     ...relations.map((relation, index) => {
       const comma = index < relations.length - 1 ? ',' : '';
-      return `    ${quotePropertyIfNeeded(relation.property)}: ${relation.cardinality}('${relation.targetKey}')${comma}`;
+      return `    ${quotePropertyIfNeeded(relation.property)}: ${relation.cardinality}(${singleQuoted(relation.targetKey)})${comma}`;
     }),
     '  }',
     '})'
@@ -504,4 +523,27 @@ function quotePropertyIfNeeded(value: string) {
 function indentLines(lines: string[], spaces: number) {
   const indent = ' '.repeat(spaces);
   return lines.map((line) => `${indent}${line}`);
+}
+
+function singleQuoted(value: string) {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+/** A fixed locale, so that the order does not depend on the locale of the machine. */
+function compareNames(left: string, right: string) {
+  return left.localeCompare(right, 'en');
+}
+
+function assertUnique<Item extends { uid: string }>(items: readonly Item[], nameOf: (item: Item) => string, label: string) {
+  const uidByName = new Map<string, string>();
+
+  for (const item of items) {
+    const name = nameOf(item);
+    const other = uidByName.get(name);
+    if (other !== undefined) {
+      throw new Error(`${other} and ${item.uid} have the same ${label} "${name}". Rename one of them.`);
+    }
+
+    uidByName.set(name, item.uid);
+  }
 }

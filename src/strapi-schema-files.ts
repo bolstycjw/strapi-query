@@ -1,24 +1,27 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { StrapiSchemaDocument } from './strapi-schema.js';
 
 const IGNORED_DIRECTORIES = new Set(['.git', 'dist', 'node_modules']);
 
 export async function readStrapiSchemaFiles(paths: readonly string[]): Promise<StrapiSchemaDocument[]> {
-  const files = (await Promise.all(paths.map((path) => resolveSchemaFiles(path))))
-    .flat()
-    .sort((left, right) => left.localeCompare(right));
+  const found = (await Promise.all(paths.map((path) => resolveSchemaFiles(path)))).flat();
+  // Overlapping paths (for example src and src/api) find the same file more than once.
+  const files = [...new Map(found.map((path) => [resolve(path), path])).values()].sort(compareNames);
 
   if (files.length === 0) {
     throw new Error('No Strapi schema files were found.');
   }
 
-  return Promise.all(
-    files.map(async (path) => ({
-      path,
-      schema: JSON.parse(await readFile(path, 'utf8')) as unknown
-    }))
-  );
+  return Promise.all(files.map(async (path) => ({ path, schema: parseJson(await readFile(path, 'utf8'), path) })));
+}
+
+function parseJson(text: string, path: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Invalid JSON in ${path}: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function resolveSchemaFiles(path: string): Promise<string[]> {
@@ -31,33 +34,45 @@ async function resolveSchemaFiles(path: string): Promise<string[]> {
     return [];
   }
 
-  return collectSchemaFiles(path);
+  // Match the Strapi layout on the path below the parent of the given directory only, so
+  // that folder names above the project (for example ~/work/components) do not count.
+  return collectSchemaFiles(path, dirname(path));
 }
 
-async function collectSchemaFiles(directory: string): Promise<string[]> {
+async function collectSchemaFiles(directory: string, base: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
     entries.map(async (entry) => {
       const path = join(directory, entry.name);
 
       if (entry.isDirectory()) {
-        return IGNORED_DIRECTORIES.has(entry.name) ? [] : collectSchemaFiles(path);
+        return IGNORED_DIRECTORIES.has(entry.name) ? [] : collectSchemaFiles(path, base);
       }
 
-      return entry.isFile() && isStrapiSchemaFile(path) ? [path] : [];
+      return entry.isFile() && isStrapiSchemaFile(relative(base, path)) ? [path] : [];
     })
   );
 
   return nested.flat();
 }
 
-function isStrapiSchemaFile(path: string) {
-  const segments = path.split(/[\\/]+/);
-  const fileName = basename(path);
+/**
+ * True for `content-types/<name>/schema.json` (content types of APIs, plugins and
+ * extensions) and `components/<category>/<name>.json`.
+ */
+function isStrapiSchemaFile(relativePath: string) {
+  const segments = relativePath.split(/[\\/]+/);
+  const fileName = segments.at(-1) ?? '';
+  const parentOfParent = segments.at(-3);
 
-  if (fileName === 'schema.json' && segments.includes('content-types')) {
+  if (fileName === 'schema.json' && parentOfParent === 'content-types') {
     return true;
   }
 
-  return extname(fileName) === '.json' && segments.includes('components');
+  return fileName.endsWith('.json') && parentOfParent === 'components';
+}
+
+/** A fixed locale, so that the order does not depend on the locale of the machine. */
+function compareNames(left: string, right: string) {
+  return left.localeCompare(right, 'en');
 }

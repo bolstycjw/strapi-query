@@ -15,7 +15,7 @@ export interface Article {
   missingComponent?: unknown | null;
   blocks?: (ComponentSharedCta & { __component: "shared.cta" } | ComponentSharedHero & { __component: "shared.hero" })[];
   emptyZone?: (unknown)[];
-  views?: number | null;
+  views?: string | null;
   featured: boolean;
   metadata?: unknown | null;
   content?: unknown | null;
