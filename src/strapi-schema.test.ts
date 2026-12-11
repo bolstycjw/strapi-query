@@ -40,6 +40,31 @@ describe('generateSchemaFromStrapiSchemas', () => {
   });
 });
 
+describe('generateSchemaFromStrapiSchemas with the upload plugin schema', () => {
+  it('names the upload file resource the same as the built-in fallback', () => {
+    const output = generateSchemaFromStrapiSchemas([
+      ...strapiSchemas(),
+      {
+        path: 'node_modules/@strapi/upload/server/content-types/file/schema.json',
+        schema: {
+          uid: 'plugin::upload.file',
+          ...contentTypeSchema('collectionType', 'file', 'files', {
+            name: stringAttribute({ required: true }),
+            url: stringAttribute({ required: true })
+          })
+        }
+      }
+    ]);
+
+    expect(output).toContain('export interface UploadFile {');
+    expect(output).toContain('  url: string;');
+    expect(output).not.toContain('export interface File {');
+    expect(output).toContain('icon?: UploadFile | null;');
+    expect(output).toContain("uploadFile: collection('upload/files', {");
+    expect(output).toContain("cover: one('uploadFile'),");
+  });
+});
+
 describe('readStrapiSchemaFiles', () => {
   it('reads Strapi content type and component schema files from a directory', async () => {
     const root = join(tmpdir(), `strapi-query-${Date.now()}`);

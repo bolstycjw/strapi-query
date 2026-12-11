@@ -67,6 +67,14 @@ interface RenderContext {
 }
 
 const UPLOAD_FILE_UID = 'plugin::upload.file';
+/** Names for the upload plugin's file content type, from its schema or as the built-in fallback. */
+const UPLOAD_FILE_RESOURCE = {
+  uid: UPLOAD_FILE_UID,
+  key: 'uploadFile',
+  path: 'upload/files',
+  kind: 'collection',
+  entityName: 'UploadFile'
+} as const;
 const MANY_RELATIONS = new Set(['oneToMany', 'manyToMany', 'manyWay', 'morphMany', 'morphToMany']);
 const CUSTOM_FIELD_TYPES: Record<string, string> = {
   'plugin::ckeditor5.CKEditor': 'string'
@@ -92,14 +100,7 @@ export function generateSchemaFromStrapiSchemas(
   );
 
   if (includeUploadFile && !resources.some((resource) => resource.uid === UPLOAD_FILE_UID)) {
-    resources.push({
-      uid: UPLOAD_FILE_UID,
-      key: 'uploadFile',
-      path: 'upload/files',
-      kind: 'collection',
-      entityName: 'UploadFile',
-      builtin: 'uploadFile'
-    });
+    resources.push({ ...UPLOAD_FILE_RESOURCE, builtin: 'uploadFile' });
   }
 
   resources.sort((left, right) => left.key.localeCompare(right.key));
@@ -197,6 +198,10 @@ function inferUidFromPath(filePath: string | undefined, kind: 'contentType' | 'c
 }
 
 function toResourceDescriptor(uid: string, schema: StrapiSchema): ResourceDescriptor {
+  if (uid === UPLOAD_FILE_UID) {
+    return { ...UPLOAD_FILE_RESOURCE, schema };
+  }
+
   const apiId = uid.slice(uid.lastIndexOf('.') + 1);
   const singularName = schema.info?.singularName ?? apiId;
   const pluralName = schema.info?.pluralName ?? schema.collectionName ?? `${singularName}s`;
@@ -328,8 +333,8 @@ function attributeTypeToTypeScript(attribute: StrapiAttribute, context: RenderCo
     case 'dynamiczone':
       return dynamicZoneType(attribute, context);
     case 'media':
-      // Media attributes exist, so generateSchemaFromStrapiSchemas has added the UploadFile resource.
-      return listOrNullable(attribute, 'UploadFile', Boolean(attribute.multiple));
+      // Media attributes exist, so generateSchemaFromStrapiSchemas has added the upload file resource.
+      return listOrNullable(attribute, UPLOAD_FILE_RESOURCE.entityName, Boolean(attribute.multiple));
     case 'relation': {
       const target = attribute.target ? context.resourceByUid.get(attribute.target) : undefined;
       return listOrNullable(attribute, target?.entityName ?? 'unknown', relationCardinality(attribute) === 'many');
