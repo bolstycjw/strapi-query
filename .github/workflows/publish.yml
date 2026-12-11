@@ -31,6 +31,9 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $version."
             exit 1
           fi
+      # npm reads package.json before prepublishOnly runs. If dist/bin.js does not exist
+      # then, npm removes the bin field from the published manifest, so build first.
+      - run: pnpm build
       # prepublishOnly runs the typecheck, the tests and a clean build.
       # Provenance is off because the Sigstore transparency log returned HTTP 500 for the
       # 0.6.0 release (TLOG_CREATE_ENTRY_ERROR). Remove the env block to turn it on again.
