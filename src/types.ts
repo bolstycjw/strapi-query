@@ -180,16 +180,25 @@ type PopulatedFromMap<
 	Schema extends SchemaDefinition,
 	Key extends keyof Schema,
 	PopulateShape
-> = Entity<Schema, Key> &
-	([PopulateShape] extends [object]
-		? {
+> = [PopulateShape] extends [object]
+	? ReplaceFields<
+			Entity<Schema, Key>,
+			{
 				[RelationKey in Extract<keyof PopulateShape, keyof Relations<Schema, Key>>]: RelationValue<
 					Schema,
-          Relations<Schema, Key>[RelationKey],
-          PopulateShape[RelationKey]
-        >;
-      } & PopulatedComponentFields<Entity<Schema, Key>, PopulateShape>
-    : {});
+					Relations<Schema, Key>[RelationKey],
+					PopulateShape[RelationKey]
+				>;
+			} & PopulatedComponentFields<Entity<Schema, Key>, PopulateShape>
+		>
+	: Entity<Schema, Key>;
+
+/**
+ * Replaces the fields of Base that Fields gives. An intersection (Base & Fields) does not
+ * work for arrays: `C[] & D[]` takes its methods (slice, map, filter) from `C[]`, so the
+ * result loses the populated fields.
+ */
+type ReplaceFields<Base, Fields> = [keyof Fields] extends [never] ? Base : Omit<Base, keyof Fields> & Fields;
 
 type PopulatedComponentFields<EntityShape, PopulateShape> = {
   [Key in Extract<keyof PopulateShape, ComponentKey<EntityShape>>]-?: PopulatedComponentValue<
@@ -209,14 +218,16 @@ type PopulatedComponentObject<Value, PopulateValue> =
   Value extends Primitive
     ? Value
     : Value extends object
-      ? Value &
-          (PopulateValue extends { on: infer Fragments }
+      ? ReplaceFields<
+          Value,
+          PopulateValue extends { on: infer Fragments }
             ? Value extends { __component: infer Uid }
               ? Uid extends keyof Fragments
                 ? PopulatedNestedFields<Value, Fragments[Uid]>
                 : {}
               : {}
-            : PopulatedNestedFields<Value, PopulateValue>)
+            : PopulatedNestedFields<Value, PopulateValue>
+        >
       : Value;
 
 type PopulatedNestedFields<Value, PopulateValue> = [NestedPopulate<PopulateValue>] extends [object]

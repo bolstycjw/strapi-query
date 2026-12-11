@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2
+
+### Fixes
+
+- `Populated` now replaces each populated field instead of intersecting it with the
+  entity's own field. For a repeatable component or a many-relation, the intersection
+  `C[] & (C & populated)[]` took its array methods from `C[]`, so `slice`, `map` and
+  `filter` lost the populated fields. Nested components are fixed in the same way.
+
 ## 0.6.1
 
 ### Fixes

@@ -303,3 +303,41 @@ async function populateZoneThroughClient() {
   if (first?.__component === 'people.person') first.photo.url satisfies string;
 }
 void populateZoneThroughClient;
+
+// Populated replaces the populated fields, so array methods keep the populated element type.
+interface ComponentContentPressRelease {
+  id: number;
+  title: string;
+  cover?: UploadFile;
+}
+
+interface NewsPage {
+  id: number;
+  documentId: string;
+  pressReleases?: ComponentContentPressRelease[];
+  cta?: ComponentContentCta | null;
+}
+
+const newsSchema = defineSchema({
+  newsPage: single('news-page', { entity: entity<NewsPage>() }),
+  article: collection('articles', { entity: entity<Article>(), relations: { themes: many('theme') } }),
+  theme: collection('themes', { entity: entity<Theme>() }),
+  uploadFile: collection('upload/files', { entity: entity<UploadFile>() })
+});
+
+declare const newsPage: Populated<
+  typeof newsSchema,
+  'newsPage',
+  { pressReleases: { populate: { cover: true } }; cta: { populate: { buttons: true; icon: true } } }
+>;
+
+newsPage.pressReleases.slice(0, 3).map((release) => release.cover.url) satisfies string[];
+newsPage.pressReleases.filter((release) => release.title).map((release) => release.cover.url) satisfies string[];
+newsPage.cta?.buttons.slice(0, 1).map((button) => button.label) satisfies string[] | undefined;
+
+declare const articleWithThemes: Populated<typeof newsSchema, 'article', { themes: true }>;
+articleWithThemes.themes.slice(0, 2).map((theme) => theme.uid) satisfies string[];
+
+// A field that is not populated keeps its declared type.
+declare const plainNewsPage: Populated<typeof newsSchema, 'newsPage', { cta: true }>;
+plainNewsPage.pressReleases?.map((release) => release.cover) satisfies (UploadFile | undefined)[] | undefined;
