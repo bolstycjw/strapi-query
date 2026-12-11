@@ -220,3 +220,86 @@ async function populateFormsThroughClient() {
   response.data[0]?.themes[0]?.uid satisfies string | undefined;
 }
 void populateFormsThroughClient;
+
+// Dynamic zones: Strapi 5 populates inside a dynamic zone only through `on` fragments.
+interface ComponentPeoplePerson {
+  id: number;
+  name: string;
+  photo?: UploadFile;
+}
+
+interface ComponentContentQuote {
+  id: number;
+  text: string;
+}
+
+interface AboutPage {
+  id: number;
+  documentId: string;
+  teamMembers?: (
+    | (ComponentPeoplePerson & { __component: 'people.person' })
+    | (ComponentContentQuote & { __component: 'content.quote' })
+  )[];
+}
+
+const zoneSchema = defineSchema({
+  about: single('about', { entity: entity<AboutPage>() }),
+  uploadFile: collection('upload/files', { entity: entity<UploadFile>() })
+});
+
+const zonePopulate = {
+  teamMembers: {
+    on: {
+      'people.person': { populate: { photo: true } }
+    }
+  }
+} satisfies Populate<typeof zoneSchema, 'about'>;
+
+void zonePopulate;
+
+const wholeZonePopulate = { teamMembers: true } satisfies Populate<typeof zoneSchema, 'about'>;
+void wholeZonePopulate;
+
+const sharedZonePopulate = {
+  teamMembers: {
+    // @ts-expect-error Strapi 5 rejects a shared populate on a dynamic zone; use `on`.
+    populate: { photo: true }
+  }
+} satisfies Populate<typeof zoneSchema, 'about'>;
+void sharedZonePopulate;
+
+const unknownFragment = {
+  teamMembers: {
+    on: {
+      // @ts-expect-error only the components of the dynamic zone are valid `on` keys.
+      'people.unknown': true
+    }
+  }
+} satisfies Populate<typeof zoneSchema, 'about'>;
+void unknownFragment;
+
+type AboutWithTeam = Populated<
+  typeof zoneSchema,
+  'about',
+  { teamMembers: { on: { 'people.person': { populate: { photo: true } } } } }
+>;
+declare const aboutWithTeam: AboutWithTeam;
+
+const member = aboutWithTeam.teamMembers[0];
+if (member?.__component === 'people.person') {
+  member.photo.url satisfies string;
+}
+if (member?.__component === 'content.quote') {
+  member.text satisfies string;
+}
+
+const zoneClient = createStrapiClient({ endpoint: 'https://cms.example.com', fetch: undefined as never, schema: zoneSchema });
+
+async function populateZoneThroughClient() {
+  const { data } = await zoneClient.single('about').find({
+    populate: { teamMembers: { on: { 'people.person': { populate: { photo: true } } } } }
+  });
+  const first = data.teamMembers[0];
+  if (first?.__component === 'people.person') first.photo.url satisfies string;
+}
+void populateZoneThroughClient;

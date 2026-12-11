@@ -112,12 +112,33 @@ interface PopulateListOptions {
   pageSize?: number;
 }
 
-type ComponentPopulateValue<Target> =
+/** A dynamic zone member: a component with the `__component` UID that Strapi adds. */
+interface DynamicZoneMember {
+  __component: string;
+}
+
+type ComponentPopulateValue<Target> = [Target] extends [DynamicZoneMember]
+  ? DynamicZonePopulateValue<Target>
+  :
+      | true
+      | (PopulateListOptions & {
+          fields?: FieldParam<Target>;
+          populate?: ComponentPopulate<Target>;
+        });
+
+/**
+ * Strapi 5 populates inside a dynamic zone only through `on` fragments, one for each
+ * component UID. A shared `populate` on a dynamic zone is rejected with a 400 error.
+ */
+type DynamicZonePopulateValue<Member extends DynamicZoneMember> =
   | true
-  | (PopulateListOptions & {
-      fields?: FieldParam<Target>;
-      populate?: ComponentPopulate<Target>;
-    });
+  | {
+      on: {
+        [Uid in Member['__component']]?: ComponentPopulateValue<
+          Omit<Extract<Member, { __component: Uid }>, '__component'>
+        >;
+      };
+    };
 
 type ComponentPopulate<Target> = {
   [Key in ComponentKey<Target>]?: ComponentPopulateValue<ComponentPopulateTarget<Target[Key]>>;
@@ -188,10 +209,19 @@ type PopulatedComponentObject<Value, PopulateValue> =
   Value extends Primitive
     ? Value
     : Value extends object
-      ? Value & ([NestedPopulate<PopulateValue>] extends [object]
-          ? PopulatedComponentFields<Value, NestedPopulate<PopulateValue>>
-          : {})
+      ? Value &
+          (PopulateValue extends { on: infer Fragments }
+            ? Value extends { __component: infer Uid }
+              ? Uid extends keyof Fragments
+                ? PopulatedNestedFields<Value, Fragments[Uid]>
+                : {}
+              : {}
+            : PopulatedNestedFields<Value, PopulateValue>)
       : Value;
+
+type PopulatedNestedFields<Value, PopulateValue> = [NestedPopulate<PopulateValue>] extends [object]
+  ? PopulatedComponentFields<Value, NestedPopulate<PopulateValue>>
+  : {};
 
 type FieldParam<Target> =
   | '*'

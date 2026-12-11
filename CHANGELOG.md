@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1
+
+### Fixes
+
+- `populate` now accepts `on` fragments for dynamic zones, for example
+  `{ teamMembers: { on: { 'people.person': { populate: { photo: true } } } } }`. Only
+  the component UIDs of the dynamic zone are valid keys. Strapi 5 rejects a shared
+  `populate` on a dynamic zone with a 400 error, so the types no longer allow it.
+- `Populated` applies each `on` fragment to its component. After a check of
+  `__component`, the populated fields are required.
+
 ## 0.6.0
 
 ### Breaking changes

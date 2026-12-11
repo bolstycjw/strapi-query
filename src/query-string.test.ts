@@ -36,4 +36,12 @@ describe('stringifyQuery', () => {
     expect(decodeURIComponent(query)).toContain('publicationFilter=has-published-version');
     expect(decodeURIComponent(query)).toContain('_q=reit');
   });
+
+  it('serializes `on` fragments for dynamic zones', () => {
+    const query = decodeURIComponent(
+      stringifyQuery({ populate: { teamMembers: { on: { 'people.person': { populate: { photo: true } } } } } })
+    );
+
+    expect(query).toBe('populate[teamMembers][on][people.person][populate][photo]=true');
+  });
 });
