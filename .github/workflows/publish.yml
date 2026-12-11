@@ -1,0 +1,35 @@
+name: Publish
+
+# Push a tag such as v0.6.0 to publish that version to npm.
+# npm trusted publishing must be set up for this repository and this workflow file on
+# npmjs.com (package settings > Trusted publishing). No npm token is necessary.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - name: Check that the tag matches the package version
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+      # prepublishOnly runs the typecheck, the tests and a clean build.
+      - run: npm publish
