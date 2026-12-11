@@ -32,4 +32,8 @@ jobs:
             exit 1
           fi
       # prepublishOnly runs the typecheck, the tests and a clean build.
+      # Provenance is off because the Sigstore transparency log returned HTTP 500 for the
+      # 0.6.0 release (TLOG_CREATE_ENTRY_ERROR). Remove the env block to turn it on again.
       - run: npm publish
+        env:
+          NPM_CONFIG_PROVENANCE: 'false'
